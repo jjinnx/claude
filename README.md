@@ -17,46 +17,64 @@
 ## 操作
 
 - 拖动 = 旋转 · 滚轮 = 缩放 · 右键拖动 = 平移
-- 右侧可切换：墙体 / 线路 / 标注 / 地面网格
+- 楼层下拉：只看 1F / 2F / 全部；视图下拉：透视 / 俯视平面图
+- 显示开关：墙体 / 线路 / 标注 / 楼板 / **分层展开**（把楼层垂直拉开看清每层）
 - 「视角复位」回到默认角度
 
-## 数据格式（JSON Schema）
+## 数据格式（多楼层 / 多房间）
+
+整栋房子 = 楼层数组，每层 = 房间数组。每个房间是一个矩形（用左下角坐标 `x,z` 和
+尺寸 `w,d` 定位）。大部分电气元件**不用手写**——用 `auto` 规则自动生成。
 
 ```jsonc
 {
-  "name": "主卧",
-  "room": { "width": 4.0, "depth": 3.5, "height": 2.8 },   // 米
-
-  // 门窗（可选）
-  "openings": [
-    { "type": "door",   "wall": "south", "offset": 1.4, "width": 0.9, "height": 2.05 },
-    { "type": "window", "wall": "north", "offset": 1.2, "width": 1.6, "height": 1.3, "sill": 0.9 }
-  ],
-
-  // 电气元件
-  "fixtures": [
-    { "id": "panel1",  "type": "panel",  "wall": "south", "offset": 0.3, "height": 1.5 },
-    { "id": "sw_main", "type": "switch", "wall": "south", "offset": 2.45, "height": 1.3, "label": "主灯开关" },
-    { "id": "o1",      "type": "outlet", "wall": "west",  "offset": 0.6, "height": 0.3 },
-    { "id": "L1",      "type": "light",  "x": 2.0, "z": 1.75, "label": "主灯" }
-  ],
-
-  // 布线：自动从配电箱沿天花板连到每个元件
-  "wiring": { "source": "panel1" }
+  "name": "二层一户建",
+  "floors": [
+    {
+      "level": 1, "height": 2.8,                 // 楼层号 / 层高(米)
+      "rooms": [
+        {
+          "id": "LDK", "name": "LDK 客厅餐厨",
+          "x": 0, "z": 0, "w": 6, "d": 6,         // 左下角坐标 + 宽(沿x) + 进深(沿z)
+          "door": { "wall": "east", "offset": 2.4, "width": 1.0 },
+          "auto": { "light": 2, "outlets": 6 },   // 自动：2 盏灯 + 6 个插座 + 门边开关
+          "fixtures": [                            // 需要精确摆放的才手写
+            { "id": "panel1", "type": "panel", "wall": "north", "offset": 0.4, "height": 1.5, "label": "主配电箱" }
+          ]
+        }
+      ]
+    },
+    { "level": 2, "height": 2.8, "rooms": [ /* ... */ ] }
+  ]
 }
 ```
 
-### 字段说明
+### `auto` 规则（核心，省去手写）
 
 | 字段 | 含义 |
 |------|------|
-| `room.width/depth/height` | 房间宽 / 进深 / 层高，单位米 |
-| `wall` | 元件所在墙：`north` `south` `east` `west` |
-| `offset` | 沿该墙从“左端”起算的距离（米）。north/south 左端在 x 最小处；west/east 左端在 z 最小处 |
-| `height` | 元件离地高度（米）。插座默认 0.3，开关约 1.3 |
+| `light` | 灯具数量，放在房间中央（多盏沿长轴排开） |
+| `switchByDoor` | 默认 `true`：自动在**门边**放一个开关（对应"开关在门边"） |
+| `outlets` | 插座数量，沿非门墙均匀分布，离地 0.3m |
+
+### 手写 `fixtures` 字段
+
+| 字段 | 含义 |
+|------|------|
 | `type` | `outlet` 插座 / `switch` 开关 / `light` 灯具 / `panel` 配电箱 |
-| `light.x / light.z` | 灯具在天花板的平面坐标（从房间左下角 0,0 起算，米） |
-| `wiring.source` | 起点配电箱的 `id`，留空则自动找第一个 panel |
+| `wall` | 所在墙：`north` `south` `east` `west`（房间局部方向） |
+| `offset` | 沿该墙从左端起算的距离（米） |
+| `height` | 离地高度（米） |
+| `light.x / light.z` | 灯具相对房间左下角的平面坐标（米） |
+
+### 布线
+
+每层自动布线：每个元件先连到**本房间天花板节点**，各房间节点再汇到该层**配电箱**
+（星形分支电路）。每层放一个 `type:"panel"` 即可，无需手画线路。
+
+### 单房间旧格式
+
+仍兼容：顶层直接写 `room` + `fixtures` 即可（见示例下拉里的"主卧单间"）。
 
 ## 路线图
 
